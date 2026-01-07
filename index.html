@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grok Ultra 4K Pro</title>
+    
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.3s;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .theme-dark { background-color: #000; color: #e5e7eb; }
+        .theme-light { background-color: #f4f4f5; color: #18181b; }
+        .theme-oled { background-color: #000; color: #fff; }
+
+        .sidebar-blur {
+            backdrop-filter: blur(12px);
+            border-right: 1px solid rgba(128, 128, 128, 0.1);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .grok-input-container {
+            border: 1px solid rgba(128, 128, 128, 0.2);
+            border-radius: 20px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .image-mode-active {
+            border-color: #3b82f6 !important;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.2);
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.9) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .menu-popup {
+            animation: popIn 0.2s cubic-bezier(0, 0, 0.2, 1) forwards;
+        }
+
+        .msg-animate {
+            animation: popIn 0.3s ease-out forwards;
+        }
+
+        .download-btn {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+        }
+    </style>
+</head>
+<body class="theme-dark">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+        const API_LLM = "https://backend.buildpicoapps.com/aero/run/llm-api?pk=v1-Z0FBQUFBQnBYYkJFYmljYkJ0T2xSWDc5cWk3ZTdoYzAzNUNCVHRXazNKZ1hlOHoxNnFJV3FxaWRCcnBIYngwc2VIY1RoZGMyTzhLdWRydlB1Q1hDaDR1UWdDRGFIMmZFR0E9PQ==";
+        const API_IMG = "https://backend.buildpicoapps.com/aero/run/image-generation-api?pk=v1-Z0FBQUFBQnBYYkJFYmljYkJ0T2xSWDc5cWk3ZTdoYzAzNUNCVHRXazNKZ1hlOHoxNnFJV3FxaWRCcnBIYngwc2VIY1RoZGMyTzhLdWRydlB1Q1hDaDR1UWdDRGFIMmZFR0E9PQ==";
+
+        const App = () => {
+            const [sessions, setSessions] = useState([]);
+            const [currentSessionId, setCurrentSessionId] = useState(null);
+            const [input, setInput] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [sidebarOpen, setSidebarOpen] = useState(false);
+            const [theme, setTheme] = useState('dark');
+            const [imageMode, setImageMode] = useState(false);
+            const [showMenu, setShowMenu] = useState(false);
+            const scrollRef = useRef(null);
+
+            useEffect(() => {
+                const savedHistory = localStorage.getItem('grok_4k_history');
+                const savedTheme = localStorage.getItem('grok_theme') || 'dark';
+                setTheme(savedTheme);
+                document.body.className = `theme-${savedTheme}`;
+
+                if (savedHistory) {
+                    const parsed = JSON.parse(savedHistory);
+                    setSessions(parsed);
+                    if (parsed.length > 0) setCurrentSessionId(parsed[0].id);
+                } else {
+                    startNewChat();
+                }
+            }, []);
+
+            useEffect(() => {
+                if (sessions.length > 0) {
+                    localStorage.setItem('grok_4k_history', JSON.stringify(sessions));
+                }
+            }, [sessions]);
+
+            const currentMessages = useMemo(() => {
+                return sessions.find(s => s.id === currentSessionId)?.messages || [];
+            }, [sessions, currentSessionId]);
+
+            useEffect(() => {
+                scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [currentMessages, loading]);
+
+            const startNewChat = useCallback(() => {
+                const newId = Date.now();
+                const newSession = {
+                    id: newId,
+                    title: "Nayi Chat",
+                    messages: [{ id: Date.now(), role: 'ai', type: 'text', content: "Grok Ultra 4K Pro taiyar hai. Kya madad karoon?" }]
+                };
+                setSessions(prev => [newSession, ...prev]);
+                setCurrentSessionId(newId);
+                setSidebarOpen(false);
+            }, []);
+
+            const downloadImage = async (url) => {
+                try {
+                    const response = await fetch(url);
+                    const blob = await response.blob();
+                    const link = document.createElement('a');
+                    link.href = window.URL.createObjectURL(blob);
+                    link.download = `Grok_4K_${Date.now()}.png`;
+                    link.click();
+                } catch (e) {
+                    window.open(url, '_blank');
+                }
+            };
+
+            const handleSend = async () => {
+                if (!input.trim() || loading) return;
+
+                const userText = input.trim();
+                const isImgRequest = imageMode || userText.toLowerCase().startsWith('/image');
+                const cleanText = userText.replace('/image', '').trim();
+                
+                const userMsg = { id: Date.now(), role: 'user', type: 'text', content: userText };
+                
+                setSessions(prev => prev.map(s => s.id === currentSessionId ? {
+                    ...s, 
+                    messages: [...s.messages, userMsg],
+                    title: s.messages.length === 1 ? userText.substring(0, 25) : s.title
+                } : s));
+                
+                setInput('');
+                setLoading(true);
+
+                try {
+                    let aiResponse;
+                    if (isImgRequest) {
+                        const enhancedPrompt = `${cleanText || "Cinematic masterpiece"}, 8k resolution, highly detailed, professional photography, 4k ultra hd`;
+                        const res = await fetch(API_IMG, { 
+                            method: 'POST', 
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({ prompt: enhancedPrompt }) 
+                        });
+                        const data = await res.json();
+                        aiResponse = { id: Date.now() + 1, role: 'ai', type: 'image', content: data.imageUrl };
+                    } else {
+                        const res = await fetch(API_LLM, { 
+                            method: 'POST', 
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({ prompt: `Reply in Hindi (English script). Can write long stories and poems. User: ${userText}` }) 
+                        });
+                        const data = await res.json();
+                        aiResponse = { id: Date.now() + 1, role: 'ai', type: 'text', content: data.text || "Sorry, response nahi mila." };
+                    }
+
+                    setSessions(prev => prev.map(s => s.id === currentSessionId ? {
+                        ...s, messages: [...s.messages, aiResponse]
+                    } : s));
+
+                } catch (e) {
+                    console.error(e);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className={`flex h-screen overflow-hidden ${theme === 'light' ? 'bg-zinc-100 text-zinc-900' : 'bg-black text-zinc-200'}`}>
+                    
+                    {/* Sidebar */}
+                    <aside className={`fixed inset-y-0 left-0 w-72 sidebar-blur z-[100] transform transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:relative lg:translate-x-0 ${theme === 'light' ? 'bg-white border-zinc-200' : 'bg-black border-zinc-800'}`}>
+                        <div className="flex flex-col h-full p-4">
+                            <button onClick={startNewChat} className={`flex items-center justify-between p-3 mb-6 rounded-xl transition border font-bold text-sm ${theme === 'light' ? 'bg-zinc-200 border-zinc-300' : 'bg-zinc-900 border-zinc-800'}`}>
+                                New Chat <i className="fas fa-plus"></i>
+                            </button>
+
+                            <div className="flex-1 overflow-y-auto no-scrollbar space-y-2">
+                                {sessions.map(s => (
+                                    <div 
+                                        key={s.id} 
+                                        onClick={() => { setCurrentSessionId(s.id); setSidebarOpen(false); }}
+                                        className={`group flex items-center justify-between p-3 rounded-xl cursor-pointer transition ${currentSessionId === s.id ? 'bg-zinc-500/10 border border-zinc-500/20' : 'hover:bg-zinc-500/5'}`}
+                                    >
+                                        <span className="text-sm truncate pr-4 opacity-70">{s.title}</span>
+                                        <button onClick={(e) => { e.stopPropagation(); setSessions(prev => prev.filter(sess => sess.id !== s.id)); }} className="opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition">
+                                            <i className="fas fa-trash text-[10px]"></i>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </aside>
+
+                    {/* Main Area */}
+                    <div className="flex-1 flex flex-col min-w-0 relative">
+                        <header className={`h-14 flex items-center justify-between px-4 border-b ${theme === 'light' ? 'bg-white/50 border-zinc-200' : 'bg-black/50 border-zinc-900'} backdrop-blur-md sticky top-0 z-50`}>
+                            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 opacity-60"><i className="fas fa-bars-staggered"></i></button>
+                            <div className="flex items-center gap-2">
+                                <div className={`w-2 h-2 rounded-full ${imageMode ? 'bg-blue-500' : 'bg-green-500'}`}></div>
+                                <span className="text-[10px] font-black uppercase tracking-[0.2em] opacity-40">{imageMode ? '4K Image Engine' : 'Grok Ultra X1'}</span>
+                            </div>
+                            <div className="w-8 h-8 rounded-full flex items-center justify-center border border-zinc-500/10">
+                                <i className="fas fa-bolt text-[10px] opacity-30"></i>
+                            </div>
+                        </header>
+
+                        <main className="flex-1 overflow-y-auto px-4 py-8 no-scrollbar">
+                            <div className="max-w-2xl mx-auto space-y-12">
+                                {currentMessages.map(m => (
+                                    <div key={m.id} className={`flex gap-6 msg-animate ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 border ${theme === 'light' ? 'bg-white border-zinc-200' : 'bg-zinc-900 border-zinc-800'}`}>
+                                            <i className={`fas ${m.role === 'user' ? 'fa-user' : 'fa-brain'} text-[10px] opacity-40`}></i>
+                                        </div>
+                                        <div className={`flex-1 min-w-0 ${m.role === 'user' ? 'text-right' : ''}`}>
+                                            {m.type === 'image' ? (
+                                                <div className="inline-block rounded-3xl overflow-hidden border border-zinc-500/10 shadow-2xl bg-zinc-900">
+                                                    <img src={m.content} className="max-h-[500px] w-full object-cover" alt="AI Generated 4K" />
+                                                    <div className="p-4 flex justify-between items-center gap-4 bg-zinc-900">
+                                                        <span className="text-[10px] font-bold opacity-30 uppercase tracking-widest">Ultra 4K</span>
+                                                        <button 
+                                                            onClick={() => downloadImage(m.content)}
+                                                            className="download-btn px-6 py-2 rounded-full text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-2"
+                                                        >
+                                                            <i className="fas fa-download"></i> Download 4K
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className={`text-[16px] leading-relaxed prose prose-invert max-w-none ${m.role === 'user' ? (theme === 'light' ? 'bg-zinc-200 text-black' : 'bg-zinc-900 text-white') + ' inline-block px-4 py-2 rounded-2xl' : (theme === 'light' ? 'text-zinc-800' : 'text-zinc-300')}`} 
+                                                     dangerouslySetInnerHTML={{ __html: m.content ? marked.parse(m.content) : '' }} />
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                                {loading && (
+                                    <div className="flex gap-6 opacity-30 animate-pulse">
+                                        <div className="w-8 h-8 rounded-full border border-zinc-500/20 flex items-center justify-center"><i className="fas fa-circle-notch animate-spin text-[10px]"></i></div>
+                                        <div className="h-2 w-32 bg-current rounded-full mt-3"></div>
+                                    </div>
+                                )}
+                                <div ref={scrollRef} className="h-4" />
+                            </div>
+                        </main>
+
+                        <footer className="p-4 md:p-6 bg-gradient-to-t from-black via-black/80 to-transparent">
+                            <div className="max-w-2xl mx-auto relative">
+                                <div className={`grok-input-container p-2 flex items-end gap-2 ${theme === 'light' ? 'bg-white' : 'bg-zinc-900/40 backdrop-blur-xl'} ${imageMode ? 'image-mode-active' : ''}`}>
+                                    <button 
+                                        onClick={() => setImageMode(!imageMode)}
+                                        className={`p-3 transition-all ${imageMode ? 'text-blue-500 scale-110' : 'text-zinc-500 opacity-40 hover:opacity-100'}`}
+                                    >
+                                        <i className="fas fa-wand-magic-sparkles"></i>
+                                    </button>
+                                    <textarea 
+                                        value={input}
+                                        onChange={e => setInput(e.target.value)}
+                                        onKeyDown={e => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                                        placeholder={imageMode ? "Describe for 4K photo..." : "Ask something or for a story..."}
+                                        className="flex-1 bg-transparent border-none outline-none py-3 px-1 text-[16px] resize-none max-h-40 overflow-y-auto"
+                                        rows="1"
+                                    />
+                                    <div className="flex items-center gap-1">
+                                        <button onClick={() => setShowMenu(!showMenu)} className="w-10 h-10 flex items-center justify-center opacity-40 hover:opacity-100 transition">
+                                            <i className="fas fa-ellipsis-v text-sm"></i>
+                                        </button>
+                                        <button 
+                                            onClick={handleSend}
+                                            disabled={!input.trim() || loading}
+                                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${input.trim() ? (imageMode ? 'bg-blue-600' : 'bg-white text-black shadow-lg') : 'opacity-10 bg-zinc-500'}`}
+                                        >
+                                            <i className="fas fa-arrow-up text-xs"></i>
+                                        </button>
+                                    </div>
+
+                                    {showMenu && (
+                                        <div className={`absolute bottom-20 right-0 w-52 rounded-2xl shadow-2xl border p-2 z-[110] menu-popup ${theme === 'light' ? 'bg-white border-zinc-200' : 'bg-zinc-900 border-zinc-800'}`}>
+                                            <p className="text-[9px] font-black opacity-30 uppercase tracking-widest px-3 py-2">Menu</p>
+                                            <button onClick={() => { setImageMode(!imageMode); setShowMenu(false); }} className={`w-full flex items-center justify-between p-3 text-xs rounded-xl transition ${imageMode ? 'bg-blue-500/10 text-blue-500' : 'hover:bg-zinc-500/10'}`}>
+                                                <span><i className="fas fa-image mr-3"></i> Image Mode</span>
+                                                <div className={`w-6 h-3 rounded-full relative transition-colors ${imageMode ? 'bg-blue-500' : 'bg-zinc-700'}`}>
+                                                    <div className={`absolute top-0.5 w-2 h-2 bg-white rounded-full transition-all ${imageMode ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                </div>
+                                            </button>
+                                            <div className="h-[1px] bg-zinc-500/10 my-1"></div>
+                                            <button onClick={() => { setTheme('dark'); setShowMenu(false); }} className="w-full flex items-center p-3 text-xs hover:bg-zinc-500/10 rounded-xl transition"><i className="fas fa-moon mr-3 opacity-50"></i> Dark Mode</button>
+                                            <button onClick={() => { setTheme('light'); setShowMenu(false); }} className="w-full flex items-center p-3 text-xs hover:bg-zinc-500/10 rounded-xl transition"><i className="fas fa-sun mr-3 opacity-50"></i> Light Mode</button>
+                                            <button onClick={() => { setTheme('oled'); setShowMenu(false); }} className="w-full flex items-center p-3 text-xs hover:bg-zinc-500/10 rounded-xl transition text-blue-400"><i className="fas fa-circle mr-3 opacity-50"></i> OLED Black</button>
+                                            <div className="h-[1px] bg-zinc-500/10 my-1"></div>
+                                            <button onClick={() => { localStorage.clear(); location.reload(); }} className="w-full flex items-center p-3 text-xs text-red-500 hover:bg-red-500/10 rounded-xl transition font-bold"><i className="fas fa-trash-alt mr-3"></i> Clear All</button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </footer>
+                    </div>
+
+                    {sidebarOpen && <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/80 z-[90] lg:hidden backdrop-blur-md"></div>}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
